@@ -5,7 +5,8 @@ using static VpsPanel.Ssh.ShellQuote;
 
 namespace VpsPanel.Files;
 
-internal sealed class CopyService(ISettingsStore settings, ISshConnector connector, RunManager runs, BackupStore backups)
+internal sealed class CopyService(
+    ISettingsStore settings, ISshConnector connector, SshConnectionPool pool, RunManager runs, BackupStore backups)
 {
     public async Task<Run> Start(CopyRequest request, CancellationToken ct)
     {
@@ -20,7 +21,7 @@ internal sealed class CopyService(ISettingsStore settings, ISshConnector connect
         var targetPath = RemotePath.Combine(targetDir, name);
 
         char sourceType;
-        await using (var session = await connector.Connect(source, ct))
+        await using (var session = await pool.Acquire(source, ct))
             sourceType = await RemoteFs.Lstat(session, sourcePath, ct) ?? throw new PanelException(404, $"Not found: {sourcePath}");
 
         if (source.Id == target.Id && sourceType == 'd' && RemotePath.IsInside(targetDir, sourcePath))
@@ -29,7 +30,7 @@ internal sealed class CopyService(ISettingsStore settings, ISshConnector connect
             throw new PanelException(400, "The file is already in this folder.");
 
         char? existing;
-        await using (var session = await connector.Connect(target, ct))
+        await using (var session = await pool.Acquire(target, ct))
         {
             if (await RemoteFs.StatFollow(session, targetDir, ct) != 'd')
                 throw new PanelException(400, $"Destination folder not found: {targetDir}");

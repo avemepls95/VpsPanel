@@ -6,7 +6,10 @@ namespace VpsPanel.Ssh;
 internal sealed class SshSession(SshClient ssh, Func<CancellationToken, Task<SftpClient>> connectSftp, IAsyncDisposable? tunnel)
     : ISshSession
 {
+    private readonly SemaphoreSlim _sftpGate = new(1, 1);
     private SftpClient? _sftp;
+
+    public bool IsConnected => ssh.IsConnected && _sftp?.IsConnected != false;
 
     public async Task<ExecResult> Exec(string command, CancellationToken ct)
     {
@@ -48,11 +51,29 @@ internal sealed class SshSession(SshClient ssh, Func<CancellationToken, Task<Sft
 
     public async ValueTask DisposeAsync()
     {
-        _sftp?.Dispose();
-        ssh.Dispose();
-        if (tunnel is not null)
-            await tunnel.DisposeAsync();
+        try
+        {
+            _sftp?.Dispose();
+            ssh.Dispose();
+        }
+        finally
+        {
+            if (tunnel is not null)
+                await tunnel.DisposeAsync();
+        }
     }
 
-    private async Task<SftpClient> Sftp(CancellationToken ct) => _sftp ??= await connectSftp(ct);
+    // Requests sharing the session may open files at the same time, and they share one SFTP connection.
+    private async Task<SftpClient> Sftp(CancellationToken ct)
+    {
+        await _sftpGate.WaitAsync(ct);
+        try
+        {
+            return _sftp ??= await connectSftp(ct);
+        }
+        finally
+        {
+            _sftpGate.Release();
+        }
+    }
 }

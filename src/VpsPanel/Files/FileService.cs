@@ -5,19 +5,19 @@ using static VpsPanel.Ssh.ShellQuote;
 
 namespace VpsPanel.Files;
 
-internal sealed class FileService(ISettingsStore settings, ISshConnector connector, BackupStore backups)
+internal sealed class FileService(ISettingsStore settings, ISshConnector connector, SshConnectionPool pool, BackupStore backups)
 {
     public async Task<DirectoryListing> List(string serverId, string path, CancellationToken ct)
     {
         var directory = RemotePath.Normalize(path);
-        await using var session = await Connect(serverId, ct);
+        await using var session = await Acquire(serverId, ct);
         return new DirectoryListing(directory, await RemoteFs.List(session, directory, ct));
     }
 
     public async Task<FileContentView> ReadContent(string serverId, string path, CancellationToken ct)
     {
         var file = RemotePath.Normalize(path);
-        await using var session = await Connect(serverId, ct);
+        await using var session = await Acquire(serverId, ct);
         var (type, size) = await RemoteFs.StatFollowWithSize(session, file, ct)
                            ?? throw new PanelException(404, $"File not found: {file}");
         if (type != 'f')
@@ -35,7 +35,7 @@ internal sealed class FileService(ISettingsStore settings, ISshConnector connect
     {
         var file = RemotePath.Normalize(request.Path);
         var server = settings.Read().GetServer(serverId);
-        await using var session = await connector.Connect(server, ct);
+        await using var session = await pool.Acquire(server, ct);
 
         var current = await RemoteFs.ReadAll(session, file, ct);
         if (!request.Force && TextFileCodec.Sha256(current) != request.Sha256)
@@ -101,7 +101,7 @@ internal sealed class FileService(ISettingsStore settings, ISshConnector connect
         if (target == "/")
             throw new PanelException(400, "The server root cannot be deleted.");
 
-        await using var session = await Connect(serverId, ct);
+        await using var session = await Acquire(serverId, ct);
         var type = await RemoteFs.Lstat(session, target, ct) ?? throw new PanelException(404, $"Not found: {target}");
         if (type == 'd')
         {
@@ -118,7 +118,7 @@ internal sealed class FileService(ISettingsStore settings, ISshConnector connect
     public async Task Download(string serverId, string path, HttpContext http, CancellationToken ct)
     {
         var target = RemotePath.Normalize(path);
-        await using var session = await Connect(serverId, ct);
+        await using var session = await connector.Connect(settings.Read().GetServer(serverId), ct);
         var type = await RemoteFs.StatFollow(session, target, ct) ?? throw new PanelException(404, $"Not found: {target}");
 
         if (type == 'd')
@@ -179,6 +179,6 @@ internal sealed class FileService(ISettingsStore settings, ISshConnector connect
         }
     }
 
-    private async Task<ISshSession> Connect(string serverId, CancellationToken ct) =>
-        await connector.Connect(settings.Read().GetServer(serverId), ct);
+    private async Task<ISshSession> Acquire(string serverId, CancellationToken ct) =>
+        await pool.Acquire(settings.Read().GetServer(serverId), ct);
 }

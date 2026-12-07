@@ -4,6 +4,11 @@ namespace VpsPanel.Ssh;
 
 internal interface ISshSession : IAsyncDisposable
 {
+    /// <summary>
+    /// False after the connection to the server has dropped.
+    /// </summary>
+    bool IsConnected { get; }
+
     Task<ExecResult> Exec(string command, CancellationToken ct);
 
     /// <summary>

@@ -9,16 +9,25 @@ using VpsPanel.Tests.Infrastructure;
 namespace VpsPanel.Tests.Projects;
 
 [Collection("ssh")]
-public sealed class ProjectRunsTests(SshServerFixture fixture) : IDisposable
+public sealed class ProjectRunsTests(SshServerFixture fixture) : IAsyncLifetime
 {
     private readonly TempDirectory _dir = new();
+    private SshConnectionPool? _pool;
 
-    public void Dispose() => _dir.Dispose();
+    public Task InitializeAsync() => Task.CompletedTask;
 
-    private static ProjectService CreateService(SettingsStore store)
+    public async Task DisposeAsync()
+    {
+        if (_pool is not null)
+            await _pool.DisposeAsync();
+        _dir.Dispose();
+    }
+
+    private ProjectService CreateService(SettingsStore store)
     {
         var connector = new SshConnector(store, SsmOptions.Default);
-        return new ProjectService(store, connector, new OverviewService(store, connector), new RunManager(TimeProvider.System));
+        _pool = new SshConnectionPool(connector, TimeProvider.System);
+        return new ProjectService(store, connector, _pool, new OverviewService(store, _pool), new RunManager(TimeProvider.System));
     }
 
     private static IEnumerable<string> Lines(Run run) => run.ReadAfter(0).Lines.Select(l => l.Text);

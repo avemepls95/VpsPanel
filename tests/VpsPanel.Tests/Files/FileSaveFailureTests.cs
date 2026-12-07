@@ -27,7 +27,8 @@ public sealed class FileSaveFailureTests : IDisposable
         session.OpenWrite("/tmp/save.env", false, Arg.Any<CancellationToken>()).Returns(Task.FromResult(target));
         var connector = Substitute.For<ISshConnector>();
         connector.Connect(Arg.Any<ServerSettings>(), Arg.Any<CancellationToken>(), Arg.Any<TimeSpan?>()).Returns(Task.FromResult(session));
-        var service = new FileService(store, connector, new BackupStore(paths, TimeProvider.System));
+        await using var pool = new SshConnectionPool(connector, TimeProvider.System);
+        var service = new FileService(store, connector, pool, new BackupStore(paths, TimeProvider.System));
         var request = new SaveFileRequest("/tmp/save.env", "new text", TextFileCodec.Sha256("old"u8.ToArray()), false, false);
 
         // Act

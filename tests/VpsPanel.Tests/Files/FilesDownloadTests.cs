@@ -10,18 +10,28 @@ using static VpsPanel.Ssh.ShellQuote;
 namespace VpsPanel.Tests.Files;
 
 [Collection("ssh")]
-public sealed class FilesDownloadTests(SshServerFixture fixture) : IDisposable
+public sealed class FilesDownloadTests(SshServerFixture fixture) : IAsyncLifetime
 {
     private readonly TempDirectory _dir = new();
+    private SshConnectionPool? _pool;
 
-    public void Dispose() => _dir.Dispose();
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        if (_pool is not null)
+            await _pool.DisposeAsync();
+        _dir.Dispose();
+    }
 
     private (FileService Service, ServerSettings Server) Create()
     {
         var server = fixture.Server.Server();
         var store = TestSettings.Store(_dir, server);
         var backups = new BackupStore(new SettingsPaths(_dir.Path), TimeProvider.System);
-        return (new FileService(store, new SshConnector(store, SsmOptions.Default), backups), server);
+        var connector = new SshConnector(store, SsmOptions.Default);
+        _pool = new SshConnectionPool(connector, TimeProvider.System);
+        return (new FileService(store, connector, _pool, backups), server);
     }
 
     private static DefaultHttpContext Http()

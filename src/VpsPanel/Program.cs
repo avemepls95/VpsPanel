@@ -37,6 +37,7 @@ builder.Services.AddSingleton(sp => SsmOptions.Default with
     AwsCliPath = sp.GetRequiredService<IConfiguration>()["VpsPanel:AwsCliPath"] ?? SsmOptions.Default.AwsCliPath
 });
 builder.Services.AddSingleton<ISshConnector, SshConnector>();
+builder.Services.AddSingleton<SshConnectionPool>();
 builder.Services.AddSingleton<OverviewService>();
 builder.Services.AddHttpClient<IProviderLookup, IpInfoProviderLookup>(c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<RunManager>();

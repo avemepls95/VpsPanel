@@ -8,7 +8,7 @@ using VpsPanel.Tests.Infrastructure;
 
 namespace VpsPanel.Tests.Projects;
 
-public sealed class ProjectServiceTests : IDisposable
+public sealed class ProjectServiceTests : IAsyncLifetime
 {
     private const string DemoContainer =
         """{"name":"demo-web-1","image":"nginx","state":"running","status":"Up","ports":"","project":"demo","workingDir":"/srv/demo","configFiles":"/srv/demo/compose.yml","environmentFile":""}""";
@@ -16,17 +16,25 @@ public sealed class ProjectServiceTests : IDisposable
     private readonly TempDirectory _dir = new();
     private readonly ISshConnector _connector = Substitute.For<ISshConnector>();
     private readonly ISshSession _session = Substitute.For<ISshSession>();
+    private readonly SshConnectionPool _pool;
 
     public ProjectServiceTests()
     {
         _connector.Connect(Arg.Any<ServerSettings>(), Arg.Any<CancellationToken>(), Arg.Any<TimeSpan?>()).Returns(_session);
         _session.Exec(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ExecResult(0, DemoContainer, ""));
+        _pool = new SshConnectionPool(_connector, TimeProvider.System);
     }
 
-    public void Dispose() => _dir.Dispose();
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        await _pool.DisposeAsync();
+        _dir.Dispose();
+    }
 
     private ProjectService CreateService(SettingsStore store) =>
-        new(store, _connector, new OverviewService(store, _connector), new RunManager(TimeProvider.System));
+        new(store, _connector, _pool, new OverviewService(store, _pool), new RunManager(TimeProvider.System));
 
     [Fact(DisplayName = "First command of a compose project => project remembered with the folder and files from labels")]
     public async Task AddComposeCommand_Should_RememberProjectLabels_When_FirstCommand()

@@ -8,7 +8,7 @@ namespace VpsPanel.ShellColors;
 /// <summary>
 /// Turns on a colored prompt and colored ls and grep in ~/.bashrc of the server user.
 /// </summary>
-internal sealed class ShellColorsService(ISettingsStore settings, ISshConnector connector, BackupStore backups)
+internal sealed class ShellColorsService(ISettingsStore settings, SshConnectionPool pool, BackupStore backups)
 {
     public const string BlockStart = "# >>> VpsPanel colors";
     public const string BlockEnd = "# <<< VpsPanel colors";
@@ -36,14 +36,14 @@ internal sealed class ShellColorsService(ISettingsStore settings, ISshConnector 
 
     public async Task<ShellColorsView> Get(string serverId, CancellationToken ct)
     {
-        await using var session = await connector.Connect(settings.Read().GetServer(serverId), ct);
+        await using var session = await pool.Acquire(settings.Read().GetServer(serverId), ct);
         return new ShellColorsView(await ReadState(session, ct));
     }
 
     public async Task<ShellColorsView> Enable(string serverId, CancellationToken ct)
     {
         var server = settings.Read().GetServer(serverId);
-        await using var session = await connector.Connect(server, ct);
+        await using var session = await pool.Acquire(server, ct);
         var state = await ReadState(session, ct);
         if (state == ShellColorsState.Unavailable)
             throw new PanelException(409, "Colors can be turned on only when the login shell on the server is bash.");
@@ -63,7 +63,7 @@ internal sealed class ShellColorsService(ISettingsStore settings, ISshConnector 
     public async Task<ShellColorsView> Disable(string serverId, CancellationToken ct)
     {
         var server = settings.Read().GetServer(serverId);
-        await using var session = await connector.Connect(server, ct);
+        await using var session = await pool.Acquire(server, ct);
         await Backup(session, server.Name, ct);
         await Sh(session, $"""
             if [ -f ~/.bashrc ]; then

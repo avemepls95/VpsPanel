@@ -7,18 +7,28 @@ using VpsPanel.Tests.Infrastructure;
 namespace VpsPanel.Tests.Files;
 
 [Collection("two-ssh")]
-public sealed class CopyServiceTests(TwoSshServersFixture fixture) : IDisposable
+public sealed class CopyServiceTests(TwoSshServersFixture fixture) : IAsyncLifetime
 {
     private readonly TempDirectory _dir = new();
+    private SshConnectionPool? _pool;
 
-    public void Dispose() => _dir.Dispose();
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        if (_pool is not null)
+            await _pool.DisposeAsync();
+        _dir.Dispose();
+    }
 
     private (CopyService Service, ServerSettings First, ServerSettings Second) Create()
     {
         var first = fixture.First.Server("First");
         var second = fixture.Second.Server("Second");
         var store = TestSettings.Store(_dir, first, second);
-        var service = new CopyService(store, new SshConnector(store, SsmOptions.Default), new RunManager(TimeProvider.System),
+        var connector = new SshConnector(store, SsmOptions.Default);
+        _pool = new SshConnectionPool(connector, TimeProvider.System);
+        var service = new CopyService(store, connector, _pool, new RunManager(TimeProvider.System),
             new BackupStore(new SettingsPaths(_dir.Path), TimeProvider.System));
         return (service, first, second);
     }

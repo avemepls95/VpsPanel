@@ -6,7 +6,8 @@ using VpsPanel.Ssh;
 
 namespace VpsPanel.Projects;
 
-internal sealed class ProjectService(ISettingsStore settings, ISshConnector connector, OverviewService overview, RunManager runs)
+internal sealed class ProjectService(
+    ISettingsStore settings, ISshConnector connector, SshConnectionPool pool, OverviewService overview, RunManager runs)
 {
     private const string BusyMessage = "An action is already running in this project. Wait for it to finish.";
 
@@ -15,7 +16,7 @@ internal sealed class ProjectService(ISettingsStore settings, ISshConnector conn
         var (name, script) = request.Validate();
         var server = settings.Read().GetServer(serverId);
         ComposeProjectView view;
-        await using (var session = await connector.Connect(server, ct))
+        await using (var session = await pool.Acquire(server, ct))
             view = await overview.GetComposeProject(session, server, project, ct);
 
         var command = new ProjectCommand { Id = NewId(), Name = name, Script = script };

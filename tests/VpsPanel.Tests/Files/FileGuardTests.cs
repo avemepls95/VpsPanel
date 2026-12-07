@@ -21,7 +21,8 @@ public sealed class FileGuardTests : IDisposable
         // Arrange
         var store = TestSettings.Store(_dir, TestServers.Create("Main"));
         var connector = Substitute.For<ISshConnector>();
-        var service = new FileService(store, connector, new BackupStore(new SettingsPaths(_dir.Path), TimeProvider.System));
+        await using var pool = new SshConnectionPool(connector, TimeProvider.System);
+        var service = new FileService(store, connector, pool, new BackupStore(new SettingsPaths(_dir.Path), TimeProvider.System));
 
         // Act
         var act = () => service.Delete("any", path, confirmName, CancellationToken.None);

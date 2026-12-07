@@ -3,14 +3,14 @@ using VpsPanel.Ssh;
 
 namespace VpsPanel.Overview;
 
-internal sealed class OverviewService(ISettingsStore settings, ISshConnector connector)
+internal sealed class OverviewService(ISettingsStore settings, SshConnectionPool pool)
 {
     public async Task<ServerOverview> Get(string serverId, CancellationToken ct)
     {
         var server = settings.Read().GetServer(serverId);
         try
         {
-            await using var session = await connector.Connect(server, ct);
+            await using var session = await pool.Acquire(server, ct);
             var result = await session.Exec(OverviewScript.Command, ct);
             var overview = OverviewBuilder.Build(server, OverviewOutputParser.Parse(result.Stdout));
             RememberComposeLabels(serverId, overview);

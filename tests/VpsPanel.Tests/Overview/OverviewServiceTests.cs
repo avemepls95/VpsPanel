@@ -19,7 +19,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
         // Arrange
         var server = fixture.Server.Server();
         var store = TestSettings.Store(_dir, server);
-        var service = new OverviewService(store, new SshConnector(store, SsmOptions.Default));
+        await using var pool = new SshConnectionPool(new SshConnector(store, SsmOptions.Default), TimeProvider.System);
+        var service = new OverviewService(store, pool);
 
         // Act
         var overview = await service.Get(server.Id, CancellationToken.None);
@@ -42,7 +43,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
         await using var bare = await SshServerContainer.Start(dockerStub: false);
         var server = bare.Server();
         var store = TestSettings.Store(_dir, server);
-        var service = new OverviewService(store, new SshConnector(store, SsmOptions.Default));
+        await using var pool = new SshConnectionPool(new SshConnector(store, SsmOptions.Default), TimeProvider.System);
+        var service = new OverviewService(store, pool);
 
         // Act
         var overview = await service.Get(server.Id, CancellationToken.None);
@@ -69,7 +71,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
         server.Host = "127.0.0.1";
         server.Port = TestNetwork.FreeTcpPort();
         var store = TestSettings.Store(_dir, server);
-        var service = new OverviewService(store, new SshConnector(store, SsmOptions.Default));
+        await using var pool = new SshConnectionPool(new SshConnector(store, SsmOptions.Default), TimeProvider.System);
+        var service = new OverviewService(store, pool);
 
         // Act
         var overview = await service.Get(server.Id, CancellationToken.None);
@@ -91,7 +94,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
             .Returns(Task.FromException<ExecResult>(new IOException("connection reset")));
         var connector = Substitute.For<ISshConnector>();
         connector.Connect(Arg.Any<ServerSettings>(), Arg.Any<CancellationToken>(), Arg.Any<TimeSpan?>()).Returns(session);
-        var service = new OverviewService(store, connector);
+        await using var pool = new SshConnectionPool(connector, TimeProvider.System);
+        var service = new OverviewService(store, pool);
 
         // Act
         var overview = await service.Get(server.Id, CancellationToken.None);
@@ -109,7 +113,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
         var server = fixture.Server.Server("Main");
         server.HostKeyFingerprint = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         var store = TestSettings.Store(_dir, server);
-        var service = new OverviewService(store, new SshConnector(store, SsmOptions.Default));
+        await using var pool = new SshConnectionPool(new SshConnector(store, SsmOptions.Default), TimeProvider.System);
+        var service = new OverviewService(store, pool);
 
         // Act
         var overview = await service.Get(server.Id, CancellationToken.None);
@@ -132,7 +137,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
             Commands = [new ProjectCommand { Id = "c1", Name = "Rebuild", Script = "make" }]
         };
         var store = TestSettings.Store(_dir, server);
-        var service = new OverviewService(store, new SshConnector(store, SsmOptions.Default));
+        await using var pool = new SshConnectionPool(new SshConnector(store, SsmOptions.Default), TimeProvider.System);
+        var service = new OverviewService(store, pool);
 
         // Act
         await service.Get(server.Id, CancellationToken.None);
@@ -153,7 +159,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
         var server = fixture.Server.Server();
         var store = TestSettings.Store(_dir, server);
         var connector = new SshConnector(store, SsmOptions.Default);
-        var service = new OverviewService(store, connector);
+        await using var pool = new SshConnectionPool(connector, TimeProvider.System);
+        var service = new OverviewService(store, pool);
         await using var session = await connector.Connect(server, CancellationToken.None);
 
         // Act
@@ -170,7 +177,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
         var server = fixture.Server.Server();
         var store = TestSettings.Store(_dir, server);
         var connector = new SshConnector(store, SsmOptions.Default);
-        var service = new OverviewService(store, connector);
+        await using var pool = new SshConnectionPool(connector, TimeProvider.System);
+        var service = new OverviewService(store, pool);
         await using var session = await connector.Connect(server, CancellationToken.None);
 
         // Act

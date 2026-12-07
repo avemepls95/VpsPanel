@@ -14,16 +14,18 @@ public sealed class ShellColorsServiceTests(SshServerFixture fixture) : IClassFi
     private const string OriginalBashrc = "# original\nalias ll='ls -l'\n";
 
     private readonly TempDirectory _dir = new();
+    private SshConnectionPool? _pool;
 
     public Task InitializeAsync() => fixture.Server.Run($"""
         printf '%s' {ShellQuote.Q(OriginalBashrc)} > /root/.bashrc
         sed -i 's#^\(root:.*:\)[^:]*$#\1/bin/bash#' /etc/passwd
         """);
 
-    public Task DisposeAsync()
+    public async Task DisposeAsync()
     {
+        if (_pool is not null)
+            await _pool.DisposeAsync();
         _dir.Dispose();
-        return Task.CompletedTask;
     }
 
     private (ShellColorsService Service, ServerSettings Server, SshConnector Connector) Create()
@@ -32,7 +34,8 @@ public sealed class ShellColorsServiceTests(SshServerFixture fixture) : IClassFi
         var store = TestSettings.Store(_dir, server);
         var connector = new SshConnector(store, SsmOptions.Default);
         var backups = new BackupStore(new SettingsPaths(_dir.Path), TimeProvider.System);
-        return (new ShellColorsService(store, connector, backups), server, connector);
+        _pool = new SshConnectionPool(connector, TimeProvider.System);
+        return (new ShellColorsService(store, _pool, backups), server, connector);
     }
 
     private Task UseShell(string shell) =>

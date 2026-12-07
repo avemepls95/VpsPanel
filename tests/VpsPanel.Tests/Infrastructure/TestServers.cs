@@ -4,9 +4,9 @@ namespace VpsPanel.Tests.Infrastructure;
 
 internal static class TestServers
 {
-    public static ServerSettings Create(string name, string host = "192.0.2.10") => new()
+    public static ServerSettings Create(string name, string host = "192.0.2.10", string? id = null) => new()
     {
-        Id = Guid.NewGuid().ToString("N"),
+        Id = id ?? Guid.NewGuid().ToString("N"),
         Name = name,
         Host = host,
         Port = 22,
