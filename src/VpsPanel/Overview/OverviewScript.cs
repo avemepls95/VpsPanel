@@ -37,6 +37,20 @@ internal static class OverviewScript
           unit=$(systemctl show -p Unit --value "$(basename "$f")" 2>/dev/null)
           [ -n "$unit" ] && systemctl show -p Id -p Result "$unit" 2>/dev/null
         done
+        echo '@@services'
+        # Symlinks are aliases and links to unit files kept elsewhere. A template unit has no state without an instance.
+        # snapd writes the units of snap packages here, they belong to snapd.
+        units=()
+        for f in /etc/systemd/system/*.service; do
+          [ -f "$f" ] && [ ! -L "$f" ] || continue
+          case "$f" in *@.service|*/snap.*) continue ;; esac
+          units+=("$(basename "$f")")
+        done
+        if [ ${#units[@]} -gt 0 ]; then
+          props=Id,Description,ActiveState,SubState,Result
+          props=$props,ActiveEnterTimestamp,ActiveExitTimestamp,InactiveEnterTimestamp,InactiveExitTimestamp
+          LC_ALL=C TZ=UTC systemctl show --property="$props" -- "${units[@]}" 2>/dev/null
+        fi
         true
         """;
 

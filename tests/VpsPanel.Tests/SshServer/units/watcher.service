@@ -1,0 +1,6 @@
+Id=watcher.service
+Description=Price watcher
+ActiveState=active
+SubState=running
+Result=success
+ActiveEnterTimestamp=Mon 2026-12-07 10:00:00 UTC

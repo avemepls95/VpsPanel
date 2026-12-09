@@ -37,6 +37,7 @@ internal static class OverviewBuilder
                     FromMicroseconds(t.LastMicroseconds), raw.ServiceResults.GetValueOrDefault(t.Activates)))
                 .OrderBy(t => t.Unit, StringComparer.Ordinal)
                 .ToList(),
+            Services(raw),
             server.ManualProjects.Select(ManualProjectView.From).ToList());
         return overview with { Status = StatusIndicator.Compute(overview) };
     }
@@ -62,6 +63,15 @@ internal static class OverviewBuilder
     public static ComposeProjectView Stopped(string project, ComposeProjectSettings remembered) =>
         new(project, remembered.WorkingDir, remembered.ConfigFiles.ToList(), remembered.EnvironmentFile, 0, 0, true, [],
             remembered.Commands.Select(CommandView.From).ToList());
+
+    // A service started by a timer is shown with its timer. The results section names the services of the timers
+    // from /etc/systemd/system even when systemctl cannot list the timers as JSON.
+    private static List<ServiceView> Services(RawOverview raw) =>
+        raw.Services
+            .Where(s => raw.Timers.All(t => t.Activates != s.Id) && !raw.ServiceResults.ContainsKey(s.Id))
+            .Select(s => new ServiceView(s.Id, s.Description, s.ActiveState, s.SubState, s.Result, s.Since))
+            .OrderBy(s => s.Unit, StringComparer.Ordinal)
+            .ToList();
 
     private static ContainerView ToView(DockerPsLine line) => new(line.Name, line.Image, line.State, line.Status, line.Ports);
 

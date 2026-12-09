@@ -1,5 +1,4 @@
 using System.Text;
-using VpsPanel.Containers;
 using VpsPanel.Overview;
 using static VpsPanel.Ssh.ShellQuote;
 
@@ -19,10 +18,19 @@ internal static class CommandBuilder
         return $"docker compose {args} pull && docker compose {args} up -d";
     }
 
-    public static string ComposeAction(ComposeProjectView project, DockerAction action) =>
+    public static string ComposeAction(ComposeProjectView project, UnitAction action) =>
         $"docker compose {ComposeArgs(project)} {action.Command()}";
 
-    public static string ContainerAction(string name, DockerAction action) => $"docker {action.Command()} {Q(name)} 2>&1";
+    public static string ContainerAction(string name, UnitAction action) => $"docker {action.Command()} {Q(name)} 2>&1";
+
+    /// <summary>
+    /// Builds a systemctl command that runs only for a service with a regular unit file in /etc/systemd/system.
+    /// Services installed by packages, such as systemd-poweroff.service, are refused.
+    /// </summary>
+    public static string ServiceAction(string unit, UnitAction action) =>
+        "bash -c " + Q($"f=/etc/systemd/system/{Q(unit)}; if [ -f \"$f\" ] && [ ! -L \"$f\" ]; "
+            + $"then systemctl {action.Command()} -- {Q(unit)} 2>&1; "
+            + $"else printf '%s\\n' {Q($"{unit} is not a service from /etc/systemd/system.")}; exit 1; fi");
 
     private static string ComposeArgs(ComposeProjectView project)
     {

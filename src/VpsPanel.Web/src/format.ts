@@ -40,7 +40,8 @@ export function formatWhen(iso: string): string {
   if (days === 0) return `today at ${at}`;
   if (days === -1) return `yesterday at ${at}`;
   if (days === 1) return `tomorrow at ${at}`;
-  return `${dayMonth.format(date)} at ${at}`;
+  const day = date.getFullYear() === new Date().getFullYear() ? dayMonth.format(date) : dayMonthYear.format(date);
+  return `${day} at ${at}`;
 }
 
 export function formatModified(iso: string): string {

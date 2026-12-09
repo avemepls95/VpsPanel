@@ -33,4 +33,5 @@ export const unitColors = {
   manual: { bg: '#EFE7FF', fg: '#6B3FD4' },
   standalone: { bg: '#DDF3EF', fg: '#0E7A6E' },
   timers: { bg: '#FDF0D9', fg: '#9A5B00' },
+  services: { bg: '#E6EDF5', fg: '#35597A' },
 } as const;

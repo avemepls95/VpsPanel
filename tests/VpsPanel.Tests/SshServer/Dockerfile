@@ -8,7 +8,9 @@ RUN apt-get update \
 COPY entrypoint.sh /entrypoint.sh
 COPY docker-stub.sh /opt/stub/docker
 COPY ps.jsonl /opt/stub/ps.jsonl
-RUN sed -i 's/\r$//' /entrypoint.sh /opt/stub/docker \
- && chmod +x /entrypoint.sh /opt/stub/docker
+COPY systemctl-stub.sh /opt/stub/systemctl
+COPY units /opt/stub/units
+RUN sed -i 's/\r$//' /entrypoint.sh /opt/stub/docker /opt/stub/systemctl /opt/stub/units/* \
+ && chmod +x /entrypoint.sh /opt/stub/docker /opt/stub/systemctl
 EXPOSE 22
 ENTRYPOINT ["/entrypoint.sh"]

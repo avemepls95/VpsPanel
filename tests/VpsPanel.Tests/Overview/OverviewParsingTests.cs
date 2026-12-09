@@ -31,6 +31,28 @@ public sealed class OverviewParsingTests
         @@results
         Result=exit-code
         Id=backup.service
+        @@services
+        Id=watcher.service
+        Description=P2P watcher (shekels=rubles)
+        ActiveState=active
+        SubState=running
+        Result=success
+        ActiveEnterTimestamp=Mon 2026-12-07 11:00:00 UTC
+        InactiveEnterTimestamp=Sun 2026-12-06 09:00:00 UTC
+
+        Id=backup.service
+        Description=Backup
+        ActiveState=inactive
+        SubState=dead
+        Result=exit-code
+        InactiveEnterTimestamp=Mon 2026-12-07 03:00:00 UTC
+
+        Id=agent.service
+        Description=Agent
+        ActiveState=failed
+        SubState=failed
+        Result=exit-code
+        InactiveEnterTimestamp=
         """;
 
     [Fact(DisplayName = "Script output => system snapshot")]
@@ -107,6 +129,23 @@ public sealed class OverviewParsingTests
         });
     }
 
+    [Fact(DisplayName = "systemd services => services without timer targets, time the service entered its state")]
+    public void Build_Should_ListServices_When_ServicesSectionPresent()
+    {
+        // Arrange
+        var server = TestServers.Create("Main");
+        var raw = OverviewOutputParser.Parse(Output);
+
+        // Act
+        var overview = OverviewBuilder.Build(server, raw);
+
+        // Assert
+        overview.Services.Should().Equal(
+            new ServiceView("agent.service", "Agent", "failed", "failed", "exit-code", null),
+            new ServiceView("watcher.service", "P2P watcher (shekels=rubles)", "active", "running", "success",
+                new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero)));
+    }
+
     [Fact(DisplayName = "Project with its own commands and no containers => stopped project from the settings")]
     public void Build_Should_ShowRememberedProjectAsStopped_When_NoContainers()
     {
@@ -154,6 +193,46 @@ public sealed class OverviewParsingTests
 
         // Assert
         raw.Timers.Should().BeEmpty();
+    }
+
+    [Theory(DisplayName = "Service state => the time from the timestamp systemctl status shows for that state")]
+    [InlineData("active", 1)] // ActiveEnterTimestamp
+    [InlineData("reloading", 1)] // ActiveEnterTimestamp
+    [InlineData("activating", 2)] // InactiveExitTimestamp
+    [InlineData("deactivating", 3)] // ActiveExitTimestamp
+    [InlineData("inactive", 4)] // InactiveEnterTimestamp
+    [InlineData("failed", 4)] // InactiveEnterTimestamp
+    public void Build_Should_TakeSinceByState_When_ServiceListed(string state, int hour)
+    {
+        // Arrange
+        var server = TestServers.Create("Main");
+        var raw = OverviewOutputParser.Parse(
+            $"@@services\nId=w.service\nActiveState={state}\n"
+            + "ActiveEnterTimestamp=Mon 2026-12-07 01:00:00 UTC\nInactiveExitTimestamp=Mon 2026-12-07 02:00:00 UTC\n"
+            + "ActiveExitTimestamp=Mon 2026-12-07 03:00:00 UTC\nInactiveEnterTimestamp=Mon 2026-12-07 04:00:00 UTC\n");
+
+        // Act
+        var overview = OverviewBuilder.Build(server, raw);
+
+        // Assert
+        overview.Services.Should().Equal(
+            new ServiceView("w.service", "", state, "", "", new DateTimeOffset(2026, 12, 7, hour, 0, 0, TimeSpan.Zero)));
+    }
+
+    [Fact(DisplayName = "systemctl did not list timers as JSON => the service of a timer is still hidden")]
+    public void Build_Should_HideTimerService_When_TimersNotJson()
+    {
+        // Arrange
+        var server = TestServers.Create("Main");
+        var raw = OverviewOutputParser.Parse(
+            "@@timers\n@@timer-files\nbackup.timer\n@@results\nId=backup.service\nResult=success\n"
+            + "@@services\nId=backup.service\nActiveState=failed\n\nId=watcher.service\nActiveState=active\n");
+
+        // Act
+        var overview = OverviewBuilder.Build(server, raw);
+
+        // Assert
+        overview.Services.Should().Equal(new ServiceView("watcher.service", "", "active", "", "", null));
     }
 
     [Fact(DisplayName = "Overview script => the docker ps template is quoted in the command")]

@@ -9,7 +9,10 @@ internal static class StatusIndicator
 
         var degraded = overview.ComposeProjects.Any(p => p.Stopped || p.Running < p.Total)
                        || overview.StandaloneContainers.Any(c => c.State != "running")
-                       || overview.Timers.Any(t => t.Result is not null && t.Result != "success");
+                       || overview.Timers.Any(t => t.Result is not null && t.Result != "success")
+                       || overview.Services.Any(s => s.ActiveState == "failed"
+                                                     || (s.SubState.StartsWith("auto-restart", StringComparison.Ordinal)
+                                                         && s.Result != "success"));
         return degraded ? ServerStatus.Warning : ServerStatus.Ok;
     }
 }

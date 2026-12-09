@@ -1,4 +1,3 @@
-using VpsPanel.Containers;
 using VpsPanel.Overview;
 using VpsPanel.Runs;
 using VpsPanel.Settings;
@@ -131,7 +130,7 @@ internal sealed class ProjectService(
     public Run UpdateCompose(string serverId, string project) =>
         StartComposeRun(serverId, project, $"Update images · {project}", CommandBuilder.ComposeUpdate);
 
-    public Run RunComposeAction(string serverId, string project, DockerAction action) =>
+    public Run RunComposeAction(string serverId, string project, UnitAction action) =>
         StartComposeRun(serverId, project, $"{action} · {project}", view => CommandBuilder.ComposeAction(view, action));
 
     private Run StartComposeRun(string serverId, string project, string title, Func<ComposeProjectView, string> command)

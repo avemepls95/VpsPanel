@@ -1,5 +1,5 @@
 import { Badge, Box, Group, Progress, Stack, Text, Tooltip } from '@mantine/core';
-import type { ContainerView, ServerOverview, ServerStatus, SystemSnapshot } from '../api/types';
+import type { ContainerView, ServerOverview, ServerStatus, ServiceView, SystemSnapshot } from '../api/types';
 import { formatUsage } from '../format';
 import { ui } from '../theme';
 
@@ -20,11 +20,47 @@ export function ContainerDot({ container }: { container: ContainerView }) {
   );
 }
 
+// A service with Restart= that keeps crashing may stay in auto-restart without reaching the failed state.
+export function serviceFailing(service: ServiceView) {
+  return service.activeState === 'failed' || (service.subState.startsWith('auto-restart') && service.result !== 'success');
+}
+
+export function serviceRunning(service: ServiceView) {
+  return service.activeState === 'active' || service.activeState === 'reloading';
+}
+
+function serviceHint(service: ServiceView): string {
+  if (serviceFailing(service)) return 'Service is failing';
+  switch (service.activeState) {
+    case 'active':
+    case 'reloading':
+      return 'Service is running';
+    case 'activating':
+      return 'Service is starting';
+    case 'deactivating':
+      return 'Service is stopping';
+    default:
+      return 'Service is not running';
+  }
+}
+
+export function ServiceDot({ service }: { service: ServiceView }) {
+  const failed = serviceFailing(service);
+  const running = serviceRunning(service);
+  return (
+    <Tooltip label={serviceHint(service)} withArrow>
+      <Box style={{ display: 'flex' }}>
+        <Dot color={failed ? ui.bad : running ? ui.ok : ui.neutral} size={7} />
+      </Box>
+    </Tooltip>
+  );
+}
+
 function statusHint(overview: ServerOverview): string[] {
   if (overview.status === 'error')
     return [overview.hostKeyMismatch ? 'Server key changed' : 'No SSH connection'];
   if (overview.status === 'ok')
-    return ['All containers are running, timers finished without errors'];
+    return ['All containers are running, no failing services or timers'];
 
   const problems = [
     ...overview.composeProjects
@@ -32,6 +68,7 @@ function statusHint(overview: ServerOverview): string[] {
       .map((p) => (p.stopped ? `Project ${p.name} is not running` : `Project ${p.name}: running ${p.running} of ${p.total}`)),
     ...overview.standaloneContainers.filter((c) => c.state !== 'running').map((c) => `Container ${c.name} is not running`),
     ...overview.timers.filter((t) => t.result !== null && t.result !== 'success').map((t) => `Timer ${t.unit} failed`),
+    ...overview.services.filter(serviceFailing).map((s) => `Service ${s.unit} is failing`),
   ];
   return ['There are problems', ...problems];
 }
@@ -102,6 +139,16 @@ export function SummaryChips({ overview }: { overview: ServerOverview }) {
       meta: String(overview.timers.length),
       color: failed ? ui.warn : ui.ok,
       hint: failed ? 'The last run of one of the timers failed' : 'Timers finished without errors',
+    });
+  }
+  if (overview.services.length > 0) {
+    const failed = overview.services.some(serviceFailing);
+    chips.push({
+      key: 'services',
+      label: 'services',
+      meta: String(overview.services.length),
+      color: failed ? ui.warn : ui.ok,
+      hint: failed ? 'One of the services is failing' : 'No failing services',
     });
   }
 

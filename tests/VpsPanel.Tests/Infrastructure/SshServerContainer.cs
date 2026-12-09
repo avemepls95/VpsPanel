@@ -20,7 +20,7 @@ internal sealed class SshServerContainer : IAsyncDisposable
 
     public string KeyPath { get; }
 
-    public static async Task<SshServerContainer> Start(bool dockerStub)
+    public static async Task<SshServerContainer> Start(bool stubs)
     {
         var image = await GetImage();
         var keys = TestKeys.Create();
@@ -30,7 +30,7 @@ internal sealed class SshServerContainer : IAsyncDisposable
         var container = new ContainerBuilder(image)
             .WithPortBinding(22, true)
             .WithEnvironment("AUTHORIZED_KEY", keys.AuthorizedKey)
-            .WithEnvironment("DOCKER_STUB", dockerStub ? "1" : "0")
+            .WithEnvironment("STUBS", stubs ? "1" : "0")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server listening on"))
             .Build();
         await container.StartAsync();

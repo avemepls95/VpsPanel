@@ -36,11 +36,31 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
         });
     }
 
+    [Fact(DisplayName = "Service files in /etc/systemd/system => services without aliases, templates and snap units")]
+    public async Task Get_Should_ReturnOwnServices_When_ServiceFilesPresent()
+    {
+        // Arrange
+        var server = fixture.Server.Server();
+        var store = TestSettings.Store(_dir, server);
+        await using var pool = new SshConnectionPool(new SshConnector(store, SsmOptions.Default), TimeProvider.System);
+        var service = new OverviewService(store, pool);
+
+        // Act
+        var overview = await service.Get(server.Id, CancellationToken.None);
+
+        // Assert
+        overview.Services.Should().Equal(
+            new ServiceView("agent.service", "Agent", "failed", "failed", "exit-code",
+                new DateTimeOffset(2026, 12, 7, 10, 30, 0, TimeSpan.Zero)),
+            new ServiceView("watcher.service", "Price watcher", "active", "running", "success",
+                new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero)));
+    }
+
     [Fact(DisplayName = "Server without Docker and systemd => empty blocks, green indicator, system snapshot present")]
     public async Task Get_Should_ReturnEmptyBlocks_When_NoDockerAndSystemd()
     {
         // Arrange
-        await using var bare = await SshServerContainer.Start(dockerStub: false);
+        await using var bare = await SshServerContainer.Start(stubs: false);
         var server = bare.Server();
         var store = TestSettings.Store(_dir, server);
         await using var pool = new SshConnectionPool(new SshConnector(store, SsmOptions.Default), TimeProvider.System);
@@ -57,7 +77,8 @@ public sealed class OverviewServiceTests(SshServerFixture fixture) : IDisposable
             DockerAvailable = false,
             ComposeProjects = Array.Empty<object>(),
             StandaloneContainers = Array.Empty<object>(),
-            Timers = Array.Empty<object>()
+            Timers = Array.Empty<object>(),
+            Services = Array.Empty<object>()
         });
         overview.System!.Hostname.Should().NotBeEmpty();
         overview.System.MemTotal.Should().BePositive();

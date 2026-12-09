@@ -1,4 +1,3 @@
-using VpsPanel.Containers;
 using VpsPanel.Overview;
 using VpsPanel.Projects;
 
@@ -57,7 +56,7 @@ public sealed class CommandBuilderTests
         var project = new ComposeProjectView("demo", "/srv/demo", ["/srv/demo/compose.yml"], "/srv/demo/.env", 1, 1, false, [], []);
 
         // Act
-        var command = CommandBuilder.ComposeAction(project, Enum.Parse<DockerAction>(action));
+        var command = CommandBuilder.ComposeAction(project, Enum.Parse<UnitAction>(action));
 
         // Assert
         command.Should().Be($"docker compose -p 'demo' -f '/srv/demo/compose.yml' --env-file '/srv/demo/.env' {expected}");
@@ -70,9 +69,25 @@ public sealed class CommandBuilderTests
         var name = "it's";
 
         // Act
-        var command = CommandBuilder.ContainerAction(name, DockerAction.Restart);
+        var command = CommandBuilder.ContainerAction(name, UnitAction.Restart);
 
         // Assert
         command.Should().Be("docker restart 'it'\\''s' 2>&1");
+    }
+
+    [Fact(DisplayName = "Action on a systemd service => bash runs systemctl only for a file in /etc/systemd/system")]
+    public void ServiceAction_Should_CheckUnitFileBeforeSystemctl_When_Called()
+    {
+        // Arrange
+        var unit = "rub-watcher.service";
+
+        // Act
+        var command = CommandBuilder.ServiceAction(unit, UnitAction.Stop);
+
+        // Assert
+        command.Should().Be(
+            """bash -c 'f=/etc/systemd/system/'\''rub-watcher.service'\''; if [ -f "$f" ] && [ ! -L "$f" ]; """
+            + """then systemctl stop -- '\''rub-watcher.service'\'' 2>&1; """
+            + """else printf '\''%s\n'\'' '\''rub-watcher.service is not a service from /etc/systemd/system.'\''; exit 1; fi'""");
     }
 }

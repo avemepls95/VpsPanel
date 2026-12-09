@@ -1,6 +1,7 @@
 using VpsPanel.Containers;
 using VpsPanel.Projects;
 using VpsPanel.Runs;
+using VpsPanel.Systemd;
 
 namespace VpsPanel.Api;
 
@@ -24,12 +25,15 @@ internal static class ProjectEndpoints
             });
         server.MapPost("/compose/{project}/update",
             (string id, string project, ProjectService projects) => new RunStarted(projects.UpdateCompose(id, project).Id));
-        server.MapPost($"/compose/{{project}}/{{action:{DockerActions.RouteConstraint}}}",
+        server.MapPost($"/compose/{{project}}/{{action:{UnitActions.RouteConstraint}}}",
             (string id, string project, string action, ProjectService projects) =>
-                new RunStarted(projects.RunComposeAction(id, project, DockerActions.Parse(action)).Id));
-        server.MapPost($"/containers/{{name}}/{{action:{DockerActions.RouteConstraint}}}",
+                new RunStarted(projects.RunComposeAction(id, project, UnitActions.Parse(action)).Id));
+        server.MapPost($"/containers/{{name}}/{{action:{UnitActions.RouteConstraint}}}",
             (string id, string name, string action, ContainerService containers) =>
-                new RunStarted(containers.Run(id, name, DockerActions.Parse(action)).Id));
+                new RunStarted(containers.Run(id, name, UnitActions.Parse(action)).Id));
+        server.MapPost($"/services/{{unit}}/{{action:{UnitActions.RouteConstraint}}}",
+            (string id, string unit, string action, SystemdService services) =>
+                new RunStarted(services.Run(id, unit, UnitActions.Parse(action)).Id));
 
         server.MapPost("/manual-projects",
             (string id, ManualProjectRequest request, ProjectService projects) => projects.AddManualProject(id, request));

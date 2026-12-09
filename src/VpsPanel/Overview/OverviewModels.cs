@@ -19,10 +19,11 @@ internal sealed record ServerOverview(
     IReadOnlyList<ComposeProjectView> ComposeProjects,
     IReadOnlyList<ContainerView> StandaloneContainers,
     IReadOnlyList<TimerView> Timers,
+    IReadOnlyList<ServiceView> Services,
     IReadOnlyList<ManualProjectView> ManualProjects)
 {
     public static ServerOverview Failed(string serverId, string error, bool hostKeyMismatch) =>
-        new(serverId, ServerStatus.Error, error, hostKeyMismatch, null, false, [], [], [], []);
+        new(serverId, ServerStatus.Error, error, hostKeyMismatch, null, false, [], [], [], [], []);
 }
 
 internal sealed record SystemSnapshot(
@@ -50,6 +51,14 @@ internal sealed record ComposeProjectView(
 
 internal sealed record TimerView(string Unit, string Service, DateTimeOffset? Next, DateTimeOffset? Last, string? Result);
 
+internal sealed record ServiceView(
+    string Unit,
+    string Description,
+    string ActiveState,
+    string SubState,
+    string Result,
+    DateTimeOffset? Since);
+
 internal sealed record ManualProjectView(string Id, string Name, string Folder, IReadOnlyList<CommandView> Commands)
 {
     public static ManualProjectView From(ManualProject project) =>
@@ -76,6 +85,17 @@ internal sealed class DockerPsLine
 
 internal sealed record TimerLine(string Unit, string Activates, long? NextMicroseconds, long? LastMicroseconds);
 
+/// <summary>
+/// Properties of a service from "systemctl show". Since is the moment the service entered its current state.
+/// </summary>
+internal sealed record ServiceLine(
+    string Id,
+    string Description,
+    string ActiveState,
+    string SubState,
+    string Result,
+    DateTimeOffset? Since);
+
 internal sealed record RawOverview(
     string? Hostname,
     string? Os,
@@ -87,4 +107,5 @@ internal sealed record RawOverview(
     IReadOnlyList<DockerPsLine> Containers,
     IReadOnlyList<TimerLine> Timers,
     IReadOnlySet<string> TimerFiles,
-    IReadOnlyDictionary<string, string> ServiceResults);
+    IReadOnlyDictionary<string, string> ServiceResults,
+    IReadOnlyList<ServiceLine> Services);

@@ -13,6 +13,7 @@ using VpsPanel.Servers;
 using VpsPanel.Settings;
 using VpsPanel.ShellColors;
 using VpsPanel.Ssh;
+using VpsPanel.Systemd;
 using VpsPanel.Terminal;
 
 // A relative VpsPanel:DataDir is resolved from the launch folder.
@@ -43,6 +44,7 @@ builder.Services.AddHttpClient<IProviderLookup, IpInfoProviderLookup>(c => c.Tim
 builder.Services.AddSingleton<RunManager>();
 builder.Services.AddSingleton<ProjectService>();
 builder.Services.AddSingleton<ContainerService>();
+builder.Services.AddSingleton<SystemdService>();
 builder.Services.AddSingleton(RebootTiming.Default);
 builder.Services.AddSingleton<RebootService>();
 builder.Services.AddSingleton<BackupStore>();

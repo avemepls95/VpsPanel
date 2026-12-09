@@ -27,7 +27,7 @@ public sealed class ContainerServiceTests(SshServerFixture fixture) : IDisposabl
         var service = CreateService(TestSettings.Store(_dir, server));
 
         // Act
-        var run = service.Run(server.Id, "vpn", Enum.Parse<DockerAction>(action));
+        var run = service.Run(server.Id, "vpn", Enum.Parse<UnitAction>(action));
 
         // Assert
         await run.Completed;
@@ -45,7 +45,7 @@ public sealed class ContainerServiceTests(SshServerFixture fixture) : IDisposabl
         var service = CreateService(TestSettings.Store(_dir, server));
 
         // Act
-        var run = service.Run(server.Id, "missing", DockerAction.Stop);
+        var run = service.Run(server.Id, "missing", UnitAction.Stop);
 
         // Assert
         await run.Completed;

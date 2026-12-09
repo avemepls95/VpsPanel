@@ -3,7 +3,7 @@ import { ActionIcon, Badge, Box, Button, Card, Code, Collapse, Group, Loader, St
 import { IconChevronDown, IconRefresh } from '@tabler/icons-react';
 import { useNavigate } from 'react-router';
 import { api } from '../api/endpoints';
-import type { CommandView, DockerAction, ManualProjectView, RunStarted, ServerOverview, ServerView } from '../api/types';
+import type { CommandView, UnitAction, ManualProjectView, RunStarted, ServerOverview, ServerView } from '../api/types';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { notifyError } from '../common/notify';
 import { formatUptime, plural } from '../format';
@@ -13,7 +13,7 @@ import { CommandModal, type CommandTarget } from './CommandModal';
 import { ManualProjectModal } from './ManualProjectModal';
 import { RebootModal } from './RebootModal';
 import { StatusLed, SummaryChips, UsageMeters } from './ServerSummary';
-import { ComposeCard, ManualCard, StandaloneCard, TimersCard, type CommandActions } from './UnitCards';
+import { ComposeCard, ManualCard, ServicesCard, StandaloneCard, TimersCard, type CommandActions } from './UnitCards';
 
 export type OverviewState = { status: 'loading' } | { status: 'loaded'; overview: ServerOverview };
 
@@ -83,13 +83,14 @@ export function ServerCard({ server, state, onRefresh, onEdit }: Props) {
     action: () => runs.track(api.runCommand(server.id, command.id)),
   });
 
-  // Start does not interrupt anything, so it runs without a question.
-  const dockerAction = (action: DockerAction, target: string, command: string, start: () => Promise<RunStarted>) => {
-    if (action === 'start') {
+  // Starting a container interrupts nothing, so it runs without a question. Starting a oneshot service runs its job,
+  // so services ask first.
+  const unitAction = (action: UnitAction, target: string, command: string, start: () => Promise<RunStarted>, askStart = false) => {
+    if (action === 'start' && !askStart) {
       void runs.track(start());
       return;
     }
-    const label = action === 'stop' ? 'Stop' : 'Restart';
+    const label = { restart: 'Restart', stop: 'Stop', start: 'Start' }[action];
     setDialog({
       kind: 'confirm',
       title: `${label} ${target}?`,
@@ -191,7 +192,7 @@ export function ServerCard({ server, state, onRefresh, onEdit }: Props) {
                 confirmLabel: 'Update images',
                 action: () => runs.track(api.updateCompose(server.id, project.name)),
               })}
-              onDockerAction={(action) => dockerAction(action, `project ${project.name}`, `docker compose ${action}`,
+              onUnitAction={(action) => unitAction(action, `project ${project.name}`, `docker compose ${action}`,
                 () => api.composeAction(server.id, project.name, action))}
             />
           );
@@ -230,8 +231,16 @@ export function ServerCard({ server, state, onRefresh, onEdit }: Props) {
           <StandaloneCard
             containers={overview.standaloneContainers}
             isBusy={(container) => runs.isBusy(server.id, `container:${container.name}`)}
-            onDockerAction={(container, action) => dockerAction(action, `container ${container.name}`, `docker ${action} ${container.name}`,
-              () => api.containerAction(server.id, container.name, action))}
+            onUnitAction={(container, action) => unitAction(action, `container ${container.name}`,
+              `docker ${action} ${container.name}`, () => api.containerAction(server.id, container.name, action))}
+          />
+        )}
+        {overview.services.length > 0 && (
+          <ServicesCard
+            services={overview.services}
+            isBusy={(service) => runs.isBusy(server.id, `service:${service.unit}`)}
+            onUnitAction={(service, action) => unitAction(action, `service ${service.unit}`, `systemctl ${action} ${service.unit}`,
+              () => api.serviceAction(server.id, service.unit, action), true)}
           />
         )}
         {overview.timers.length > 0 && <TimersCard timers={overview.timers} />}

@@ -6,7 +6,7 @@ public sealed class SsmFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        Server = await SshServerContainer.Start(dockerStub: false);
+        Server = await SshServerContainer.Start(stubs: false);
         var target = Server.Server();
         Environment.SetEnvironmentVariable("FAKE_AWS_TARGET", $"{target.Host}:{target.Port}");
         Environment.SetEnvironmentVariable("FAKE_AWS_PID_FILE", FakeAws.PidFile);

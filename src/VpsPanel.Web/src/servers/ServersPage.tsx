@@ -22,6 +22,7 @@ function failedOverview(serverId: string, error: unknown): ServerOverview {
     composeProjects: [],
     standaloneContainers: [],
     timers: [],
+    services: [],
     manualProjects: [],
   };
 }

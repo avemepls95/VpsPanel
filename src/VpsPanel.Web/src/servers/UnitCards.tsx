@@ -2,12 +2,14 @@ import type { ReactNode } from 'react';
 import { ActionIcon, Badge, Box, Button, Card, Group, Menu, Stack, Table, Text, Title, Tooltip } from '@mantine/core';
 import {
   IconBox, IconChevronDown, IconClock, IconDownload, IconPencil, IconPlayerPlay, IconPlayerPlayFilled, IconPlayerStopFilled,
-  IconRotateClockwise, IconStack2, IconTerminal2, IconTrash,
+  IconRotateClockwise, IconServerCog, IconStack2, IconTerminal2, IconTrash,
 } from '@tabler/icons-react';
-import type { CommandView, ComposeProjectView, ContainerView, DockerAction, ManualProjectView, TimerView } from '../api/types';
+import type {
+  CommandView, ComposeProjectView, ContainerView, ManualProjectView, ServiceView, TimerView, UnitAction,
+} from '../api/types';
 import { formatWhen } from '../format';
 import { unitColors } from '../theme';
-import { ContainerDot } from './ServerSummary';
+import { ContainerDot, ServiceDot, serviceFailing, serviceRunning } from './ServerSummary';
 
 type UnitKind = keyof typeof unitColors;
 
@@ -16,6 +18,7 @@ const icons: Record<UnitKind, ReactNode> = {
   manual: <IconTerminal2 size={20} />,
   standalone: <IconBox size={20} />,
   timers: <IconClock size={20} />,
+  services: <IconServerCog size={20} />,
 };
 
 interface ShellProps {
@@ -110,14 +113,14 @@ function CommandFooter({ commands, actions, leading, trailing }: { commands: Com
   );
 }
 
-const dockerActions: { action: DockerAction; label: string; icon: ReactNode }[] = [
+const unitActions: { action: UnitAction; label: string; icon: ReactNode }[] = [
   { action: 'restart', label: 'Restart', icon: <IconRotateClockwise size={14} /> },
   { action: 'stop', label: 'Stop', icon: <IconPlayerStopFilled size={14} /> },
   { action: 'start', label: 'Start', icon: <IconPlayerPlay size={14} /> },
 ];
 
-// Stop needs a running container, start needs a stopped one.
-function actionDisabled(action: DockerAction, running: number, total: number) {
+// Stop needs a running unit, start needs a stopped one.
+function actionDisabled(action: UnitAction, running: number, total: number) {
   return (action === 'stop' && running === 0) || (action === 'start' && running === total);
 }
 
@@ -153,11 +156,11 @@ function ContainersTable({ containers }: { containers: ContainerView[] }) {
   );
 }
 
-export function ComposeCard({ project, actions, onUpdate, onDockerAction }: {
+export function ComposeCard({ project, actions, onUpdate, onUnitAction }: {
   project: ComposeProjectView;
   actions: CommandActions;
   onUpdate: () => void;
-  onDockerAction: (action: DockerAction) => void;
+  onUnitAction: (action: UnitAction) => void;
 }) {
   const fully = project.running === project.total;
   const pill = project.stopped
@@ -182,7 +185,7 @@ export function ComposeCard({ project, actions, onUpdate, onDockerAction }: {
                   Update images
                 </Button>
               </Tooltip>
-              {!project.stopped && dockerActions.map(({ action, label, icon }) => (
+              {!project.stopped && unitActions.map(({ action, label, icon }) => (
                 <Button
                   key={action}
                   size="xs"
@@ -190,7 +193,7 @@ export function ComposeCard({ project, actions, onUpdate, onDockerAction }: {
                   variant="default"
                   disabled={actions.busy || actionDisabled(action, project.running, project.total)}
                   leftSection={icon}
-                  onClick={() => onDockerAction(action)}
+                  onClick={() => onUnitAction(action)}
                 >
                   {label}
                 </Button>
@@ -235,10 +238,10 @@ export function ManualCard({ project, actions, onEditProject, onDeleteProject }:
   );
 }
 
-export function StandaloneCard({ containers, isBusy, onDockerAction }: {
+export function StandaloneCard({ containers, isBusy, onUnitAction }: {
   containers: ContainerView[];
   isBusy: (container: ContainerView) => boolean;
-  onDockerAction: (container: ContainerView, action: DockerAction) => void;
+  onUnitAction: (container: ContainerView, action: UnitAction) => void;
 }) {
   const running = containers.filter((c) => c.state === 'running').length;
   return (
@@ -261,14 +264,14 @@ export function StandaloneCard({ containers, isBusy, onDockerAction }: {
             <Group gap={10} wrap="nowrap">
               <Text ff="monospace" fz={12} c="#4A505C">{container.ports}</Text>
               <Group gap={4} wrap="nowrap">
-                {dockerActions.map(({ action, label, icon }) => (
+                {unitActions.map(({ action, label, icon }) => (
                   <Tooltip key={action} label={label} withArrow>
                     <ActionIcon
                       variant="default"
                       size={30}
                       aria-label={`${label} ${container.name}`}
                       disabled={isBusy(container) || actionDisabled(action, container.state === 'running' ? 1 : 0, 1)}
-                      onClick={() => onDockerAction(container, action)}
+                      onClick={() => onUnitAction(container, action)}
                     >
                       {icon}
                     </ActionIcon>
@@ -305,6 +308,74 @@ export function TimersCard({ timers }: { timers: TimerView[] }) {
             </Group>
             <Text fz={13} c="dimmed">{timerSchedule(timer)}</Text>
           </Stack>
+        ))}
+      </Stack>
+    </UnitShell>
+  );
+}
+
+function serviceStopped(service: ServiceView) {
+  return service.activeState === 'inactive' || service.activeState === 'failed';
+}
+
+function serviceState(service: ServiceView): string {
+  const state = service.activeState === 'failed'
+    ? `failed (${service.result})`
+    : serviceFailing(service)
+      ? `restarting after ${service.result}`
+      : `${service.activeState} (${service.subState})`;
+  return service.since ? `${state} since ${formatWhen(service.since)}` : state;
+}
+
+export function ServicesCard({ services, isBusy, onUnitAction }: {
+  services: ServiceView[];
+  isBusy: (service: ServiceView) => boolean;
+  onUnitAction: (service: ServiceView, action: UnitAction) => void;
+}) {
+  const failing = services.filter(serviceFailing).length;
+  const running = services.filter(serviceRunning).length;
+  return (
+    <UnitShell
+      kind="services"
+      kindLabel="systemd"
+      name="Services"
+      pill={failing > 0
+        ? <Badge color="red" variant="light" tt="none">failing {failing}</Badge>
+        : (
+          <Badge color={running === services.length ? 'green' : 'gray'} variant="light" tt="none">
+            running {running} of {services.length}
+          </Badge>
+        )}
+    >
+      <Stack gap={0} px={16} pb={14}>
+        {services.map((service) => (
+          <Group key={service.unit} justify="space-between" py={9} gap="4px 12px" style={{ borderTop: '1px solid #F0F1F4' }}>
+            <Stack gap={1} style={{ minWidth: 0 }}>
+              <Group gap={8} wrap="nowrap">
+                <ServiceDot service={service} />
+                <Text ff="monospace" fz={13} fw={600} style={{ overflowWrap: 'anywhere' }}>{service.unit}</Text>
+              </Group>
+              {service.description && service.description !== service.unit && (
+                <Text fz={12} c="dimmed" pl={15}>{service.description}</Text>
+              )}
+              <Text fz={12} c={serviceFailing(service) ? 'red' : '#4A505C'} pl={15}>{serviceState(service)}</Text>
+            </Stack>
+            <Group gap={4} wrap="nowrap">
+              {unitActions.map(({ action, label, icon }) => (
+                <Tooltip key={action} label={label} withArrow>
+                  <ActionIcon
+                    variant="default"
+                    size={30}
+                    aria-label={`${label} ${service.unit}`}
+                    disabled={isBusy(service) || actionDisabled(action, serviceStopped(service) ? 0 : 1, 1)}
+                    onClick={() => onUnitAction(service, action)}
+                  >
+                    {icon}
+                  </ActionIcon>
+                </Tooltip>
+              ))}
+            </Group>
+          </Group>
         ))}
       </Stack>
     </UnitShell>

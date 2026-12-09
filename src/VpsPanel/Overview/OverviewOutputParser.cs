@@ -24,7 +24,8 @@ internal static class OverviewOutputParser
             Containers: dockerAvailable ? ParseDockerLines(string.Join('\n', docker.Skip(1))) : [],
             Timers: ParseTimers(string.Join('\n', Section(sections, "timers"))),
             TimerFiles: Section(sections, "timer-files").Where(l => l.Length > 0).ToHashSet(),
-            ServiceResults: ParseServiceResults(Section(sections, "results")));
+            ServiceResults: ParseServiceResults(Section(sections, "results")),
+            Services: ParseServices(Section(sections, "services")));
     }
 
     public static IReadOnlyList<DockerPsLine> ParseDockerLines(string output) =>
@@ -120,5 +121,58 @@ internal static class OverviewOutputParser
             }
         }
         return results;
+    }
+
+    private static List<ServiceLine> ParseServices(IEnumerable<string> lines) =>
+        ParseBlocks(lines)
+            .Where(p => p.GetValueOrDefault("Id", "").Length > 0)
+            .Select(p =>
+            {
+                var state = p.GetValueOrDefault("ActiveState", "");
+                return new ServiceLine(
+                    p["Id"],
+                    p.GetValueOrDefault("Description", ""),
+                    state,
+                    p.GetValueOrDefault("SubState", ""),
+                    p.GetValueOrDefault("Result", ""),
+                    ParseTimestamp(p.GetValueOrDefault(SinceProperty(state))));
+            })
+            .ToList();
+
+    // The same timestamps "systemctl status" shows after "since".
+    private static string SinceProperty(string activeState) => activeState switch
+    {
+        "active" or "reloading" => "ActiveEnterTimestamp",
+        "activating" => "InactiveExitTimestamp",
+        "deactivating" => "ActiveExitTimestamp",
+        _ => "InactiveEnterTimestamp"
+    };
+
+    // The script runs systemctl with TZ=UTC, so the time looks like "Mon 2026-12-07 10:38:33 UTC".
+    private static DateTimeOffset? ParseTimestamp(string? value) =>
+        DateTimeOffset.TryParseExact(value, "ddd yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal, out var result)
+            ? result
+            : null;
+
+    // "systemctl show" prints the properties of each unit as a block of Key=value lines, blocks are separated by an empty line.
+    private static List<Dictionary<string, string>> ParseBlocks(IEnumerable<string> lines)
+    {
+        var blocks = new List<Dictionary<string, string>>();
+        var block = new Dictionary<string, string>();
+        foreach (var line in lines.Append(""))
+        {
+            var separator = line.IndexOf('=');
+            if (separator > 0)
+            {
+                block[line[..separator]] = line[(separator + 1)..];
+            }
+            else if (line.Trim().Length == 0 && block.Count > 0)
+            {
+                blocks.Add(block);
+                block = [];
+            }
+        }
+        return blocks;
     }
 }

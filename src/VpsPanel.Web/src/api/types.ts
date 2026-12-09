@@ -44,7 +44,7 @@ export interface SystemSnapshot {
   diskUsed: number;
 }
 
-export type DockerAction = 'restart' | 'stop' | 'start';
+export type UnitAction = 'restart' | 'stop' | 'start';
 
 export interface ContainerView {
   name: string;
@@ -80,6 +80,15 @@ export interface TimerView {
   result: string | null;
 }
 
+export interface ServiceView {
+  unit: string;
+  description: string;
+  activeState: string;
+  subState: string;
+  result: string;
+  since: string | null;
+}
+
 export interface ManualProjectView {
   id: string;
   name: string;
@@ -97,6 +106,7 @@ export interface ServerOverview {
   composeProjects: ComposeProjectView[];
   standaloneContainers: ContainerView[];
   timers: TimerView[];
+  services: ServiceView[];
   manualProjects: ManualProjectView[];
 }
 

@@ -7,7 +7,7 @@ namespace VpsPanel.Containers;
 
 internal sealed class ContainerService(ISettingsStore settings, ISshConnector connector, RunManager runs)
 {
-    public Run Run(string serverId, string name, DockerAction action)
+    public Run Run(string serverId, string name, UnitAction action)
     {
         var server = settings.Read().GetServer(serverId);
         var key = $"container:{name}";

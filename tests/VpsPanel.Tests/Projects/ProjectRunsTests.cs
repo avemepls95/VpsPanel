@@ -1,4 +1,3 @@
-using VpsPanel.Containers;
 using VpsPanel.Overview;
 using VpsPanel.Projects;
 using VpsPanel.Runs;
@@ -107,7 +106,7 @@ public sealed class ProjectRunsTests(SshServerFixture fixture) : IAsyncLifetime
         var service = CreateService(TestSettings.Store(_dir, server));
 
         // Act
-        var run = service.RunComposeAction(server.Id, "demo", DockerAction.Restart);
+        var run = service.RunComposeAction(server.Id, "demo", UnitAction.Restart);
 
         // Assert
         await run.Completed;

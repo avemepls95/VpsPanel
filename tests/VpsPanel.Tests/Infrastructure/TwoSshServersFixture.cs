@@ -8,8 +8,8 @@ public sealed class TwoSshServersFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        First = await SshServerContainer.Start(dockerStub: false);
-        Second = await SshServerContainer.Start(dockerStub: false);
+        First = await SshServerContainer.Start(stubs: false);
+        Second = await SshServerContainer.Start(stubs: false);
     }
 
     public async Task DisposeAsync()
